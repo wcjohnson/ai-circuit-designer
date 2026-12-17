@@ -2,7 +2,7 @@
 // Emits a one-tick pulse when the input signal set changes compared to the prior tick.
 // Channels:
 // IN (input): red held signal snapshot to monitor for changes.
-// OUT (output): red pulse output where P=1 for exactly one tick after a detected change (measured minimum IN-change -> OUT-P latency: 2 ticks).
+// OUT (output): red pulse output where P=1 for exactly one tick after a detected change (measured minimum IN-change -> OUT-P latency: 1 tick).
 circuit: pulse-on-change
 
 combinators:
@@ -12,25 +12,19 @@ combinators:
   PREV: arithmetic
     each R + 0 -> each
 
-  DELTA: arithmetic
-    each R - each G -> each
-
   CHANGED: decider
     conditions:
-      anything R != 0
-    outputs:
+      each R = each G
+    else_outputs:
       "P" = 1
 
 wires:
   network InputNow: red
     IN -> PREV in
-    IN -> DELTA in
+    IN -> CHANGED in
 
   network PrevState: green
-    PREV out -> DELTA in
-
-  network DeltaDetect: red
-    DELTA out -> CHANGED in
+    PREV out -> CHANGED in
 
   network PulseOut: red
     CHANGED out -> OUT
@@ -43,21 +37,21 @@ tests:
   rising-input-emits-single-pulse:
     tick 0:
       apply signal "A" = 7 to pin IN red continuously
-      assert window [+0, +1]: always nothing on pin OUT red
-      assert at +2: always exactly("P" = 1) on pin OUT red
-      assert window [+3, +8]: always nothing on pin OUT red
+      assert: nothing on pin OUT red
+      assert at +1: always exactly("P" = 1) on pin OUT red
+      assert window [+2, +8]: always nothing on pin OUT red
 
   changed-value-emits-single-pulse:
     tick 0:
       apply signal "A" = 3 to pin IN red continuously
-      assert window [+0, +1]: always nothing on pin OUT red
-      assert at +2: always exactly("P" = 1) on pin OUT red
-      assert window [+3, +4]: always nothing on pin OUT red
+      assert: nothing on pin OUT red
+      assert at +1: always exactly("P" = 1) on pin OUT red
+      assert window [+2, +4]: always nothing on pin OUT red
     tick 5:
       apply signal "A" = 9 to pin IN red continuously
-      assert window [+0, +1]: always nothing on pin OUT red
-      assert at +2: always exactly("P" = 1) on pin OUT red
-      assert window [+3, +6]: always nothing on pin OUT red
+      assert: nothing on pin OUT red
+      assert at +1: always exactly("P" = 1) on pin OUT red
+      assert window [+2, +6]: always nothing on pin OUT red
 
   removed-signal-emits-single-pulse:
     tick 0:
@@ -65,9 +59,9 @@ tests:
       apply signal "B" = 2 to pin IN red continuously
     tick 4:
       apply signal "B" = 0 to pin IN red continuously
-      assert window [+0, +1]: always nothing on pin OUT red
-      assert at +2: always exactly("P" = 1) on pin OUT red
-      assert window [+3, +6]: always nothing on pin OUT red
+      assert: nothing on pin OUT red
+      assert at +1: always exactly("P" = 1) on pin OUT red
+      assert window [+2, +6]: always nothing on pin OUT red
 
   output-pollution-does-not-corrupt-state:
     tick 0:
@@ -75,7 +69,7 @@ tests:
       assert window [+0, +20]: always "X" = 0 on network PrevState
     tick 5:
       apply signal "A" = 6 to pin IN red continuously
-      assert window [+0, +1]: always "P" = 0 on pin OUT red
-      assert at +2: always signal "P" = 1 on pin OUT red
+      assert: "P" = 0 on pin OUT red
+      assert at +1: always signal "P" = 1 on pin OUT red
       assert window [+0, +3]: sometimes "A" = 6 on network PrevState
       assert window [+0, +8]: always "X" = 0 on network PrevState
